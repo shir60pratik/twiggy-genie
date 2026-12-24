@@ -50,7 +50,7 @@ end-to-end evaluation harness that runs the dataset's 40 intents against the rea
 | **Frontend** (`apps/web`) | Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS. Warm cream/charcoal/orange palette with subtle sage safety accents. Landing, register/login, onboarding, 3-pane chat + live cart (responsive down to mobile), explore with safe menus, favourites, orders with live SSE tracking, profile + addresses, Connect MCP page. |
 | **Evaluation harness** (`scripts/run_evals.py`) | Runs all 40 intents from `intents.json` end-to-end through `POST /api/eval/token` + `POST /api/genie/chat`, independently re-verifies every dish/total/order against the dataset, adds prompt-injection and security probes, writes `docs/eval-results.json`. |
 | **Tests** (`tests/`) | 79 pytest tests: safety-engine units, pricing, auth isolation, cart safety, confirmation races/expiry/reuse, MCP protocol & auth, order lifecycle + SSE, prompt injection, multi-turn chat. Run against real API + MCP server subprocesses and PostgreSQL. |
-| **Ops** | Multi-stage Dockerfiles for API, MCP and web; `docker-compose.yml` with Postgres, healthchecks, non-root containers, migration + idempotent dataset import on API start. |
+| **Ops** | Multi-stage Dockerfiles for API, MCP and web; `docker-compose.yml` with Postgres, healthchecks, non-root containers, migration + idempotent dataset import on API start. `scripts/share_tunnel.ps1` exposes the Compose stack on ephemeral public HTTPS URLs via Cloudflare Quick Tunnels (tunnels + CORS + web rebuild). |
 
 ---
 
@@ -676,16 +676,20 @@ Quick Tunnels (`cloudflared` 2026.12.2, `--protocol http2`, no Cloudflare accoun
 
 | Surface | Public URL |
 |---|---|
-| Web app | https://discussion-meanwhile-jury-actions.trycloudflare.com |
-| Commerce API (OpenAPI docs at `/docs`) | https://ppc-seem-compared-jill.trycloudflare.com |
-| MCP endpoint (`/mcp`, bearer token required) | https://remain-contacted-davis-mae.trycloudflare.com/mcp |
+| Web app | https://midwest-controllers-above-zealand.trycloudflare.com |
+| Commerce API (OpenAPI docs at `/docs`) | https://strap-bidder-philadelphia-raymond.trycloudflare.com |
+| MCP endpoint (`/mcp`, bearer token required) | https://portraits-authentic-provider-includes.trycloudflare.com/mcp |
 
 **These URLs are ephemeral.** They stay live only while the three `cloudflared` processes and the
-Compose stack keep running on the deployment machine; restarting a tunnel produces a new random
-`*.trycloudflare.com` hostname (the web image must then be rebuilt with the new
-`NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_MCP_URL`, and `CORS_ORIGINS` updated for `api` and `mcp`).
-For a durable deployment use a named Cloudflare Tunnel or a cloud host with the production
-checklist below. Exact steps and observed results:
+Compose stack keep running on the deployment machine; if the machine sleeps or loses network for
+an extended period, Cloudflare drops the quick tunnel and the hostnames stop resolving.
+Restarting a tunnel produces new random `*.trycloudflare.com` hostnames. On the deployment
+machine, run `./scripts/share_tunnel.ps1` from the repository root to start three fresh tunnels,
+recreate `api`/`mcp` with the matching `CORS_ORIGINS`, rebuild `web` with the new
+`NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_MCP_URL`, wait for healthy containers and print the new
+URLs (`./scripts/share_tunnel.ps1 -Stop` stops the tunnels it started). For a durable deployment
+use a named Cloudflare Tunnel or a cloud host with the production checklist below. Exact steps
+and observed results:
 [`docs/deployment.md`](docs/deployment.md#3-ephemeral-public-demo-with-cloudflare-quick-tunnels-performed).
 
 - **Production checklist** (not performed for the quick-tunnel demo — no cloud credentials were
@@ -753,6 +757,12 @@ Docker):
   onboarding → chat → order preview → **Confirm & place order** (`POST /api/orders` 201) → live
   tracking page with SSE (`GET /api/orders/{id}/events` 200) showing the simulator advance the
   order to `OUT_FOR_DELIVERY`; no console errors.
+- **Public demo refreshed after expiry:** the first set of quick tunnels stopped resolving when the
+  machine lost network for an extended period (observed in the `cloudflared` logs). The stack was
+  re-exposed by running `scripts/share_tunnel.ps1`, which started new tunnels, recreated
+  `api`/`mcp` with the new `CORS_ORIGINS`, rebuilt `web` with the new public URLs and waited for
+  all containers to become healthy; the 20/20 public checks passed again and browser sign-in →
+  chat on the new web URL worked with no console errors.
 
 Not verified / limitations:
 

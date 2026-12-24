@@ -117,18 +117,41 @@ With no cloud provider credentials available, the local Compose stack was expose
 `--protocol http2`), one per service, so the real web app, API and `/mcp` endpoint are reachable
 over HTTPS:
 
-| Surface | Local target | Public URL |
+| Surface | Local target | Public URL (current tunnels) |
 |---|---|---|
-| Web | `http://localhost:3000` | https://discussion-meanwhile-jury-actions.trycloudflare.com |
-| API | `http://localhost:8000` | https://ppc-seem-compared-jill.trycloudflare.com |
-| MCP | `http://localhost:8001` | https://remain-contacted-davis-mae.trycloudflare.com/mcp |
+| Web | `http://localhost:3000` | https://midwest-controllers-above-zealand.trycloudflare.com |
+| API | `http://localhost:8000` | https://strap-bidder-philadelphia-raymond.trycloudflare.com |
+| MCP | `http://localhost:8001` | https://portraits-authentic-provider-includes.trycloudflare.com/mcp |
+
+These are the hostnames of the **second** tunnel set (created 2026-12-24 ~13:51 UTC). The first
+set (started ~11:11 UTC) stopped resolving after the machine lost network for an extended period
+and `cloudflared` logged `Register tunnel error … "Unauthorized: Tunnel not found"`; the stack was
+re-exposed with fresh tunnels.
 
 > **Ephemeral:** quick-tunnel hostnames are random, have no uptime guarantee, and stop working
-> when the `cloudflared` processes or the Compose stack stop. Restarting a tunnel yields new
-> hostnames; repeat steps 4–6 below. Use a named Cloudflare Tunnel or a cloud host plus the
-> production checklist (section 4) for a durable URL.
+> when the `cloudflared` processes or the Compose stack stop, or when the machine sleeps / loses
+> network for an extended period (observed once, see above). Restarting a tunnel yields new
+> hostnames; re-run the automation script or repeat steps 3–6 below, and update the URLs quoted
+> in README. Use a named Cloudflare Tunnel or a cloud host plus the production checklist
+> (section 4) for a durable URL.
 
 ### Procedure
+
+On the deployment machine this is automated by **`scripts/share_tunnel.ps1`** (run from the
+repository root, with the Compose stack already up):
+
+```powershell
+./scripts/share_tunnel.ps1          # start fresh tunnels, update CORS + rebuild web, print URLs
+./scripts/share_tunnel.ps1 -Stop    # stop the tunnels started by the last run
+```
+
+The script downloads `cloudflared` 2026.12.2 to `%TEMP%\opencode\cloudflared.exe` if missing,
+stops tunnels saved from a previous run, starts one HTTP/2 quick tunnel per service, recreates
+`api`/`mcp` with the new web origin in `CORS_ORIGINS`, rebuilds `web` with the new
+`NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_MCP_URL`, waits for containers to report `healthy`, tests
+public reachability and stores state/logs under `%TEMP%\twiggy-genie-tunnels\`.
+
+Manual equivalent:
 
 1. Start the stack: `docker compose up -d` (see section 1) and confirm all four containers are
    healthy.
@@ -166,6 +189,13 @@ over HTTPS:
   order** (`POST /api/orders` 201) → tracking page `/orders/<id>` with SSE
   (`GET /api/orders/<id>/events` 200) showing the simulator advance the order to
   `OUT_FOR_DELIVERY`; no console errors.
+- **Refresh after expiry (second tunnel set):** after the first set stopped resolving,
+  `scripts/share_tunnel.ps1` was run end-to-end (new tunnels, `api`/`mcp` recreated with the new
+  `CORS_ORIGINS`, `web` rebuilt with the new public URLs, all containers healthy). The rebuilt web
+  bundle contained the new API/MCP tunnel URLs; the 20/20 automated public checks passed again;
+  and a browser session on the new web URL signed in (`POST /api/auth/login` 200) and chatted
+  with a live preview ("Something spicy for dinner under ₹300, no peanuts" → 3 MCP steps →
+  preview with **Confirm & place order**) with no console errors.
 - Not exercised through the public URLs: the full 40-intent evaluation suite, the MCP Inspector
   UI, the LLM agent engine, and any non-default ports/hosts.
 
