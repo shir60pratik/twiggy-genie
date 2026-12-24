@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# Twiggy Genie — files that must never be committed
+# ---------------------------------------------------------------------------
+
+# Secrets / local configuration
+.env
+.env.*
+!.env.example
+apps/api/.env
+apps/mcp-server/.env
+apps/web/.env.local
+apps/web/.env.*.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# Test / eval scratch output
+.pytest-results/
+*.tmp
+*.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs
+*.log

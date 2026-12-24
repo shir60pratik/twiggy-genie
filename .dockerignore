@@ -1,0 +1,19 @@
+# Build context is the repo root (for apps/api and apps/mcp-server images).
+.git
+.gitignore
+.venv
+venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+**/node_modules
+**/.next
+apps/web
+tests
+docs
+*.log
+.env
+.env.*
+!.env.example

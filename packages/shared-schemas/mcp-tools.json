@@ -1,0 +1,404 @@
+{
+  "server": "twiggy-genie",
+  "transport": "streamable-http",
+  "endpoint": "/mcp",
+  "auth": "Authorization: Bearer <twiggy access token>",
+  "tools": [
+    {
+      "name": "search_restaurants",
+      "description": "Search open restaurants and dishes that are SAFE for the authenticated user.\n\nThe backend Food Safety Shield filters every dish against the user's diet (veg / jain /\neggetarian / nonveg) and allergen profile BEFORE ranking, using structured dish data only.\nUnsafe dishes are never returned in `results`; they may appear in `blocked_matches` with the\nreason code so you can explain why a specific craving cannot be fulfilled.\n\nReturns: `results` (ranked dish cards with restaurant, price, eta_minutes, total_for_one,\nmatch_reasons), `restaurants` (same results grouped by restaurant with matching_dishes),\n`total_eligible`, `blocked_matches`, `near_misses`, `excluded_counts`, `applied_filters`, `safety`.\n",
+      "input_schema": {
+        "properties": {
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Dish or keyword to search for, e.g. 'biryani', 'dosa', 'paneer', 'dessert'. Omit for general recommendations."
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Delivery city (defaults to the user's profile city). One of Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune."
+          },
+          "cuisine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Cuisine filter: South Indian, Chinese, Street Food, Healthy, North Indian, Seafood, Biryani, Desserts."
+          },
+          "max_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Maximum all-in price in INR for one dish (dish + 5% GST + packaging + delivery)."
+          },
+          "min_spice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum spice level 0-5 (use 3+ for 'spicy')."
+          },
+          "max_spice": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Maximum spice level 0-5 (use 1-2 for 'mild')."
+          },
+          "max_eta_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Maximum delivery ETA in minutes (prep + travel estimate)."
+          },
+          "diet": {
+            "anyOf": [
+              {
+                "enum": [
+                  "veg",
+                  "jain",
+                  "eggetarian",
+                  "nonveg"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional extra diet restriction for this search. Can only tighten the user's profile diet, never loosen it."
+          },
+          "exclude_allergens": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Extra allergens to exclude for this search (e.g. ['peanut', 'dairy']). Added to the user's profile allergens."
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "relevance",
+                  "rating",
+                  "eta",
+                  "price"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Sort order (default relevance)."
+          },
+          "min_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Minimum restaurant rating 0-5."
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional restaurant name filter (case-insensitive; all words must appear in the restaurant name). Use get_menu with a restaurant_id once found."
+          },
+          "light": {
+            "default": false,
+            "description": "Set true when the user asks for something light or a light meal.",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 6,
+            "description": "Maximum number of dish results (1-12).",
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_menu",
+      "description": "Get one restaurant's menu, filtered to dishes that are safe for the authenticated user.\n\nOnly dishes that pass the Food Safety Shield are listed in `dishes`; `blocked_count` reports\nhow many menu items were hidden for safety reasons. Closed restaurants are flagged with\n`restaurant.is_accepting_orders = false` and a `warning`; they cannot accept orders.\n",
+      "input_schema": {
+        "properties": {
+          "restaurant_id": {
+            "description": "Restaurant ID such as 'R001'.",
+            "type": "string"
+          },
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional keyword filter within the menu (e.g. 'paneer')."
+          },
+          "max_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional maximum all-in price for one dish."
+          }
+        },
+        "required": [
+          "restaurant_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "add_to_cart",
+      "description": "Add, update or remove a dish in the user's cart (one restaurant per cart).\n\nThe backend re-validates the dish against the user's diet and allergens and enforces the\nbudget cap on every change. Any cart change invalidates outstanding order previews.\nReturns the full updated cart view: `items`, `totals`, `eta_minutes`, `budget`,\n`restaurant`, `restaurant_open`, `can_preview`, `safety`, `version`.\n\nCommon errors: ALLERGEN_CONFLICT, ALLERGEN_UNVERIFIED, DIET_CONFLICT, RESTAURANT_CLOSED,\nCART_RESTAURANT_MISMATCH (ask the user before retrying with replace_existing=true),\nBUDGET_EXCEEDED (offer a cheaper option; only override after explicit user consent).\n",
+      "input_schema": {
+        "properties": {
+          "dish_id": {
+            "description": "Dish ID such as 'D0001'.",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "description": "Quantity (1-20). With mode='remove' this is ignored.",
+            "maximum": 50,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "default": "add",
+            "description": "'add' increases quantity, 'set' replaces it with an absolute quantity, 'remove' deletes the dish.",
+            "enum": [
+              "add",
+              "set",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "budget_cap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional all-in budget cap in INR for the whole cart, set when the user states a budget. Any cart total above it is rejected with BUDGET_EXCEEDED until the user explicitly overrides."
+          },
+          "clear_budget_cap": {
+            "default": false,
+            "description": "Remove any previously set budget cap.",
+            "type": "boolean"
+          },
+          "replace_existing": {
+            "default": false,
+            "description": "Replace the whole cart with this dish. Only use after the user explicitly agrees to replace their existing cart.",
+            "type": "boolean"
+          },
+          "override_budget": {
+            "default": false,
+            "description": "Set true ONLY after the user explicitly agrees to exceed their stated budget cap. Allows this cart change to go over the cap (the cap is kept). The later preview_order needs accept_budget_override=true and place_order needs acknowledge_budget_override=true.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dish_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "view_cart",
+      "description": "View the authenticated user's current cart with live totals, ETA, budget status and safety status.",
+      "input_schema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "preview_order",
+      "description": "Validate the cart and create an order preview with a single-use confirmation ID. Does NOT order.\n\nReturns `confirmation_id` (bound to this user, this exact cart, address and total; expires in\n`expires_in_seconds`), `items`, `totals`, `eta_minutes`, `restaurant`, `address`, `high_value`,\n`requires_high_value_confirmation` (true when total > Rs 2000), `budget`, `expires_at` and\n`next_step`. Show the preview to the user and wait for their explicit confirmation before\ncalling place_order. Calling preview_order again supersedes older confirmation IDs.\n",
+      "input_schema": {
+        "properties": {
+          "address_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional saved address ID; defaults to the user's default address."
+          },
+          "delivery_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional delivery instructions (max 300 chars)."
+          },
+          "accept_budget_override": {
+            "default": false,
+            "description": "Set true ONLY after the user explicitly agrees to exceed their stated budget cap.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "place_order",
+      "description": "Place the order using a confirmation ID from preview_order. Call ONLY after explicit user confirmation.\n\nThe backend verifies that the confirmation belongs to this user, is unexpired, unused, matches\nthe current cart fingerprint and totals, and that the restaurant is open and every item is\nstill safe. Orders above Rs 2000 need `acknowledge_high_value=true` after a SECOND explicit\nconfirmation. On success returns the created order (`order_id`, `order_number`, `status`,\n`items`, `totals`, `eta_minutes`, `timeline`) and clears the cart.\n\nErrors: CONFIRMATION_NOT_FOUND, CONFIRMATION_EXPIRED, CONFIRMATION_ALREADY_USED,\nCONFIRMATION_SUPERSEDED, CONFIRMATION_CART_CHANGED, HIGH_VALUE_ACK_REQUIRED,\nBUDGET_OVERRIDE_ACK_REQUIRED, RESTAURANT_CLOSED, allergen/diet conflict codes.\n",
+      "input_schema": {
+        "properties": {
+          "confirmation_id": {
+            "description": "The confirmation_id returned by the LATEST preview_order for this exact cart.",
+            "type": "string"
+          },
+          "acknowledge_high_value": {
+            "default": false,
+            "description": "Must be true for orders above Rs 2000, and ONLY after the user has explicitly confirmed the high-value total a second time.",
+            "type": "boolean"
+          },
+          "acknowledge_budget_override": {
+            "default": false,
+            "description": "Must be true when the preview was over the user's budget cap and the user explicitly agreed to exceed it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmation_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "track_order",
+      "description": "Track one of the user's orders: current status, timeline, ETA and whether it can still be cancelled.\n\nLifecycle: PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED (or CANCELLED).\nReturns `status`, `status_label`, `timeline`, `items`, `totals`, `eta_minutes`, `tracking`\n(is_terminal, can_cancel, progress_percent). Only the owner's orders are visible.\n",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "description": "Order ID (UUID) or order number such as 'TG-20261224-AB12CD'.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "cancel_order",
+      "description": "Cancel one of the user's orders. Allowed only while the order is PLACED or ACCEPTED.\n\nOnce the order is PREPARING, OUT_FOR_DELIVERY or DELIVERED it can no longer be cancelled\n(ORDER_NOT_CANCELLABLE). Returns the updated order with status CANCELLED and its timeline.\n",
+      "input_schema": {
+        "properties": {
+          "order_id": {
+            "description": "Order ID (UUID) or order number such as 'TG-20261224-AB12CD'.",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional cancellation reason."
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+# ---------------------------------------------------------------------------
+# Twiggy Genie — full local stack: Postgres + FastAPI commerce API + MCP server + Next.js web.
+#
+#   cp .env.example .env      # optional: tweak secrets / ports (compose reads ./.env)
+#   docker compose up --build -d
+#   docker compose ps
+#
+# Endpoints once healthy:
+#   web         http://localhost:3000
+#   API         http://localhost:8000        (OpenAPI docs at /docs)
+#   MCP         http://localhost:8001/mcp    (Streamable HTTP, bearer token required)
+#   Postgres    localhost:5432               (twiggy / twiggy_dev_pw / twiggy)
+#
+# On first start the API container applies Alembic migrations and imports the dataset
+# (120 restaurants, 3000 dishes) with an idempotent upsert; set SEED_ON_START=false to skip.
+# ---------------------------------------------------------------------------
+name: twiggy-genie
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-twiggy_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - twiggy_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-twiggy} -d ${POSTGRES_DB:-twiggy}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: twiggy-genie-api:local
+    environment:
+      ENV: ${ENV:-development}
+      API_PORT: "8000"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy_dev_pw}@db:5432/${POSTGRES_DB:-twiggy}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-twiggy-genie-2026-please}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
+      CONFIRMATION_TTL_SECONDS: ${CONFIRMATION_TTL_SECONDS:-300}
+      HIGH_VALUE_THRESHOLD: ${HIGH_VALUE_THRESHOLD:-2000}
+      MAX_ITEM_QUANTITY: ${MAX_ITEM_QUANTITY:-20}
+      SIM_ENABLED: ${SIM_ENABLED:-true}
+      SIM_SPEED: ${SIM_SPEED:-30}
+      SIM_TICK_SECONDS: ${SIM_TICK_SECONDS:-1}
+      # Server-side MCP endpoint used by the Genie agent inside this container.
+      MCP_SERVER_URL: http://mcp:8001/mcp
+      MCP_TIMEOUT_SECONDS: ${MCP_TIMEOUT_SECONDS:-30}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-60}
+      GENIE_TOKEN_DELAY_MS: ${GENIE_TOKEN_DELAY_MS:-8}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-3000}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-120}
+      EVAL_RATE_LIMIT_PER_MINUTE: ${EVAL_RATE_LIMIT_PER_MINUTE:-600}
+      GENIE_RATE_LIMIT_PER_MINUTE: ${GENIE_RATE_LIMIT_PER_MINUTE:-300}
+      SEED_ON_START: ${SEED_ON_START:-true}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mcp:
+    build:
+      context: .
+      dockerfile: apps/mcp-server/Dockerfile
+    image: twiggy-genie-mcp:local
+    environment:
+      TWIGGY_API_URL: http://api:8000
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8001"
+      MCP_TIMEOUT_SECONDS: ${MCP_TIMEOUT_SECONDS:-30}
+      MCP_AUTH_CACHE_SECONDS: ${MCP_AUTH_CACHE_SECONDS:-15}
+      MCP_API_KEY: ${MCP_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "${MCP_PORT:-8001}:8001"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        # Inlined into the browser bundle at build time.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_MCP_URL: ${NEXT_PUBLIC_MCP_URL:-http://localhost:8001/mcp}
+    image: twiggy-genie-web:local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+      mcp:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  twiggy_pgdata:
