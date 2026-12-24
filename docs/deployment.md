@@ -2,8 +2,10 @@
 
 Two supported ways to run Twiggy Genie: **Docker Compose** (all four services) or **native
 processes** (PostgreSQL + uvicorn API + MCP server + Next.js). The Compose stack is the
-reference deployment artifact; no public cloud environment was provisioned during development,
-so the production checklist below is guidance rather than a record of a performed deployment.
+reference deployment artifact. No cloud provider account or credential was available, so no
+permanent cloud environment was provisioned; instead the local Compose stack was exposed
+publicly through Cloudflare Quick Tunnels for an ephemeral demo (section 3). The production
+checklist in section 4 is guidance rather than a record of a performed deployment.
 
 ## 1. Docker Compose stack
 
@@ -108,10 +110,69 @@ See README "Native development setup". In short:
    with `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_MCP_URL` set to the **public** URLs before
    `npm run build`.
 
-## 3. Production hardening checklist
+## 3. Ephemeral public demo with Cloudflare Quick Tunnels (performed)
+
+With no cloud provider credentials available, the local Compose stack was exposed publicly on
+24 Dec 2026 using three account-less Cloudflare Quick Tunnels (`cloudflared` 2026.12.2,
+`--protocol http2`), one per service, so the real web app, API and `/mcp` endpoint are reachable
+over HTTPS:
+
+| Surface | Local target | Public URL |
+|---|---|---|
+| Web | `http://localhost:3000` | https://discussion-meanwhile-jury-actions.trycloudflare.com |
+| API | `http://localhost:8000` | https://ppc-seem-compared-jill.trycloudflare.com |
+| MCP | `http://localhost:8001` | https://remain-contacted-davis-mae.trycloudflare.com/mcp |
+
+> **Ephemeral:** quick-tunnel hostnames are random, have no uptime guarantee, and stop working
+> when the `cloudflared` processes or the Compose stack stop. Restarting a tunnel yields new
+> hostnames; repeat steps 4–6 below. Use a named Cloudflare Tunnel or a cloud host plus the
+> production checklist (section 4) for a durable URL.
+
+### Procedure
+
+1. Start the stack: `docker compose up -d` (see section 1) and confirm all four containers are
+   healthy.
+2. Download `cloudflared` outside the repository (e.g. `%TEMP%\opencode\cloudflared.exe`) and
+   check `cloudflared --version`.
+3. Start one tunnel per service, keeping each process running:
+   `cloudflared tunnel --url http://localhost:8000 --no-autoupdate --protocol http2` (and the
+   same for `http://localhost:8001` and `http://localhost:3000`). Each prints its
+   `https://<random>.trycloudflare.com` URL.
+4. Recreate `api` and `mcp` with `CORS_ORIGINS` including the web tunnel origin:
+   `CORS_ORIGINS="http://localhost:3000,http://127.0.0.1:3000,https://<web-host>" docker compose up -d --force-recreate api mcp`
+   (PowerShell: `$env:CORS_ORIGINS="…"; docker compose up -d --force-recreate api mcp`). The
+   agent's own MCP calls stay on the internal `http://mcp:8001/mcp` network and are unaffected.
+5. Rebuild `web` with the public API/MCP URLs baked in:
+   `NEXT_PUBLIC_API_URL=https://<api-host> NEXT_PUBLIC_MCP_URL=https://<mcp-host>/mcp docker compose build web && docker compose up -d web`.
+6. Verify through the public URLs (see below).
+
+### Observed verification (24 Dec 2026)
+
+- `cloudflared` 2026.12.2 in HTTP/2 mode. (An initial QUIC-mode run showed transient
+  `timeout: no recent network activity` reconnects on this network, including one failed browser
+  preflight; the HTTP/2 tunnels were stable during testing.)
+- All four Compose containers healthy; the rebuilt web bundle contained the two tunnel URLs
+  (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MCP_URL`).
+- 20/20 automated checks against the public URLs passed: CORS preflight (`OPTIONS`) and actual
+  `POST /api/eval/token` from the web origin, API `/health`, two isolated eval tokens,
+  unauthenticated and invalid-bearer `/mcp` → 401, MCP `tools/list` = the eight exact tools,
+  `search_restaurants` → `get_menu` → `add_to_cart` → `view_cart` → `preview_order` → cross-user
+  `place_order` rejected (`CONFIRMATION_NOT_FOUND`) → `place_order` `PLACED` → reuse rejected
+  (`CONFIRMATION_ALREADY_USED`) → `track_order` → `cancel_order` `CANCELLED`, and streaming
+  `POST /api/genie/chat` (turn 1: `cards`, `cart`, `preview`, `tool_start`, `tool_end`, `token`,
+  `meta`, `done`; turn 2 "yes": order `PLACED`).
+- Browser through the public web URL: landing page, register (`POST /api/auth/register` 201),
+  onboarding (`PATCH /api/users/me` 200), chat with a live order preview, **Confirm & place
+  order** (`POST /api/orders` 201) → tracking page `/orders/<id>` with SSE
+  (`GET /api/orders/<id>/events` 200) showing the simulator advance the order to
+  `OUT_FOR_DELIVERY`; no console errors.
+- Not exercised through the public URLs: the full 40-intent evaluation suite, the MCP Inspector
+  UI, the LLM agent engine, and any non-default ports/hosts.
+
+## 4. Production hardening checklist
 
 Not performed in this environment (no cloud accounts/credentials). Recommended before exposing
-Twiggy Genie publicly:
+Twiggy Genie publicly for real:
 
 **Secrets & config**
 
@@ -168,7 +229,7 @@ Twiggy Genie publicly:
   recorded results cover the deterministic local planner only.
 - Keep `LLM_PROVIDER=local` if you want fully deterministic, zero-cost behaviour.
 
-## 4. Environment variables
+## 5. Environment variables
 
 See the README table for every variable, default and purpose, and `.env.example` for the
 template.

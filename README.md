@@ -668,7 +668,28 @@ with `npm run typecheck`.
 - **Images:** `apps/api/Dockerfile` (context repo root), `apps/mcp-server/Dockerfile` (context
   repo root), `apps/web/Dockerfile` (context `apps/web`, Next standalone output, build args for
   `NEXT_PUBLIC_*`). All run as non-root; API and MCP images include curl healthchecks.
-- **Production checklist** (not performed here — no cloud credentials were available):
+
+### Live deployment — ephemeral public demo (24 Dec 2026)
+
+The Docker Compose stack on the deployment machine is exposed publicly through three Cloudflare
+Quick Tunnels (`cloudflared` 2026.12.2, `--protocol http2`, no Cloudflare account required):
+
+| Surface | Public URL |
+|---|---|
+| Web app | https://discussion-meanwhile-jury-actions.trycloudflare.com |
+| Commerce API (OpenAPI docs at `/docs`) | https://ppc-seem-compared-jill.trycloudflare.com |
+| MCP endpoint (`/mcp`, bearer token required) | https://remain-contacted-davis-mae.trycloudflare.com/mcp |
+
+**These URLs are ephemeral.** They stay live only while the three `cloudflared` processes and the
+Compose stack keep running on the deployment machine; restarting a tunnel produces a new random
+`*.trycloudflare.com` hostname (the web image must then be rebuilt with the new
+`NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_MCP_URL`, and `CORS_ORIGINS` updated for `api` and `mcp`).
+For a durable deployment use a named Cloudflare Tunnel or a cloud host with the production
+checklist below. Exact steps and observed results:
+[`docs/deployment.md`](docs/deployment.md#3-ephemeral-public-demo-with-cloudflare-quick-tunnels-performed).
+
+- **Production checklist** (not performed for the quick-tunnel demo — no cloud credentials were
+  available):
   - `ENV=production` and a strong random `JWT_SECRET` (the API refuses to start with a weak one);
   - managed PostgreSQL with backups; run `alembic upgrade head` and the seed once per environment
     (or leave `SEED_ON_START=true` for an idempotent upsert);
@@ -720,6 +741,18 @@ Docker):
   intents and 7/7 security probes. The full 40-intent evaluation and the `pytest` suite were
   run against the native dev stack, not re-run against Compose (same application code and
   dataset).
+- **Public demo (Cloudflare Quick Tunnels → local Compose stack, 24 Dec 2026):** verified through
+  the public HTTPS URLs with 20/20 automated checks — CORS preflight and actual request from the
+  web origin to the API origin, API `/health`, `POST /api/eval/token` issuing isolated tokens,
+  unauthenticated and invalid-bearer `/mcp` rejected with 401, MCP `tools/list` returning exactly
+  the eight tools, and the full MCP flow (`search_restaurants` → `get_menu` → `add_to_cart` →
+  `view_cart` → `preview_order` → cross-user `place_order` rejected `CONFIRMATION_NOT_FOUND` →
+  `place_order` `PLACED` → reuse rejected `CONFIRMATION_ALREADY_USED` → `track_order` →
+  `cancel_order` `CANCELLED`), plus streaming `POST /api/genie/chat` SSE and a confirmed chat
+  order `PLACED`. In the browser through the public web URL: landing page, register (201) →
+  onboarding → chat → order preview → **Confirm & place order** (`POST /api/orders` 201) → live
+  tracking page with SSE (`GET /api/orders/{id}/events` 200) showing the simulator advance the
+  order to `OUT_FOR_DELIVERY`; no console errors.
 
 Not verified / limitations:
 
@@ -733,9 +766,13 @@ Not verified / limitations:
   and `xl:` cart pane are hidden by design. The wide layout was verified by code/CSS structure
   (`lg:block` sidebar, `xl:block` cart pane, `xl:hidden` cart sheet) plus typecheck and
   production build, not by screenshot.
-- **No public cloud deployment was performed** (no cloud accounts/credentials). Local Docker
-  Compose stack is the deployment artifact verified here; production hardening items above are
-  recommendations.
+- **No permanent public cloud deployment.** No cloud provider accounts/credentials were available
+  (and no Docker Hub login), so the public demo above runs through Cloudflare Quick Tunnels
+  pointed at the local Compose stack. It is ephemeral, depends on the deployment machine staying
+  on, and does not include the production hardening items above (managed database, strong
+  `JWT_SECRET`, `ENV=production`, shared rate limiter, etc.), which remain recommendations.
+  Early QUIC-mode tunnels showed transient reconnects on this network, so the final tunnels run
+  with `--protocol http2`.
 - **MCP Inspector UI was not driven manually**; the MCP endpoint was verified through automated
   MCP SDK clients and direct JSON-RPC style HTTP calls.
 - **Evaluation caveats:** catalog gaps mark 2 intents not applicable and 1 allergen check
@@ -760,7 +797,7 @@ Not verified / limitations:
 | [`docs/mcp-tools.md`](docs/mcp-tools.md) | MCP endpoint, authentication, tool parameters, responses and error codes |
 | [`docs/api-reference.md`](docs/api-reference.md) | REST endpoint reference with payloads and error codes |
 | [`docs/security-and-safety.md`](docs/security-and-safety.md) | Food Safety Shield rules, confirmation protocol, prompt-injection handling, auth/security controls |
-| [`docs/deployment.md`](docs/deployment.md) | Native and Docker deployment, production hardening checklist |
+| [`docs/deployment.md`](docs/deployment.md) | Native and Docker deployment, quick-tunnel public demo, production hardening checklist |
 | [`packages/shared-schemas/mcp-tools.json`](packages/shared-schemas/mcp-tools.json) | Machine-readable MCP tool schemas |
 | [`data/raw/twiggy_genie_v1/README.md`](data/raw/twiggy_genie_v1/README.md) | Original dataset notes (India AI Open, Round 2, AI Engineer Build) |
 
